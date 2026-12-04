@@ -25,7 +25,6 @@ class PreferencesService:
     def apply_preference_weights(
         self, candidates: list[POI], profile: PreferencesProfile
     ) -> list[POI]:
-        """Aplicar o Perfil de Preferência à Pontuação de Utilidade dos candidatos."""
         weighted_list: list[POI] = []
         for poi in candidates:
             intensity = self._match_intensity(poi, profile)

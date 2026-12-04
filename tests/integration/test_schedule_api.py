@@ -48,7 +48,6 @@ def _sample_trip_payload() -> Dict[str, Any]:
 
 @pytest.mark.requirement("RF06")
 def test_ripple_shift_preview_endpoint() -> None:
-    """Verifica a prévia do Deslocamento em Cascata sem alterar a Viagem."""
     trip_payload = _sample_trip_payload()
     resp = client.post(
         "/api/trip/ripple-shift/preview",
@@ -166,7 +165,6 @@ def test_ripple_shift_preview_and_apply_share_one_request_shape() -> None:
 
 @pytest.mark.requirement("RF06")
 def test_ripple_shift_apply_endpoint() -> None:
-    """Verifica o Deslocamento em Cascata nas Etapas e Conexões Interurbanas."""
     trip_payload = _sample_trip_payload()
     resp_apply = client.post(
         "/api/trip/ripple-shift/apply",

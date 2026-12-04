@@ -21,7 +21,6 @@ dev = [
     "mypy>=1.11.0",
     "ruff>=0.17.5",
     "radon>=6.0.1",
-    "mutmut>=3.0.0",
 ]
 
 [tool.pytest.ini_options]
@@ -37,11 +36,7 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "D"]
-ignore = ["D100", "D104"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "pep257"
+select = ["E", "F", "W", "I"]
 
 [tool.mypy]
 python_version = "3.12"

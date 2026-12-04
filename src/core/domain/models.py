@@ -186,8 +186,6 @@ class KairosModel(BaseModel):
 
 
 class PriceTier(StrEnum):
-    """Faixas de preço usadas na Estimativa de Gastos de Hospedagens e Pontos de Interesse."""
-
     BUDGET = "$"
     MODERATE = "$$"
     COMFORT = "$$$"
@@ -198,16 +196,12 @@ PriceTierValue = Annotated[PriceTier, BeforeValidator(_parse_enum(PriceTier))]
 
 
 class FoodProfile(StrEnum):
-    """Perfis de gasto diário com alimentação aplicados à Estimativa de Gastos da Viagem."""
-
     BUDGET = "budget"
     MODERATE = "moderate"
     FINE_DINING = "fine_dining"
 
 
 class Coordinates(KairosModel):
-    """Coordenada geográfica de um Ponto de Interesse ou de uma Hospedagem."""
-
     latitude: float
     longitude: float
 
@@ -248,8 +242,6 @@ class Coordinates(KairosModel):
 
 
 class TimeWindow(KairosModel):
-    """Janela de Disponibilidade ou Janela de Funcionamento com horários de início e fim."""
-
     start_time: IsoTime = Field(alias="start")
     end_time: IsoTime = Field(alias="end")
 
@@ -265,19 +257,16 @@ class TimeWindow(KairosModel):
 
     @property
     def duration_minutes(self) -> int:
-        """Calcular a duração da janela em minutos, limitada a zero quando invertida."""
         start_min = self.start_time.hour * 60 + self.start_time.minute
         end_min = self.end_time.hour * 60 + self.end_time.minute
         return max(0, end_min - start_min)
 
     def contains(self, t: time) -> bool:
-        """Informar se o horário informado está dentro da janela, inclusive nas bordas."""
         return self.start_time <= t <= self.end_time
 
 
 class TransportMode(str):
     """Objeto de valor imutável do Modal de Transporte urbano e interurbano."""
-
     WALKING: ClassVar[TransportMode]
     DRIVING: ClassVar[TransportMode]
     FLYING: ClassVar[TransportMode]
@@ -313,7 +302,6 @@ TransportModeValue = Annotated[TransportMode, BeforeValidator(_parse_transport_m
 
 class UrbanMode(StrEnum):
     """Modal Urbano de um Dia de Viagem, usado no Deslocamento do Roteiro."""
-
     WALKING = "walking"
     DRIVING = "driving"
 
@@ -322,8 +310,6 @@ UrbanModeValue = Annotated[UrbanMode, BeforeValidator(_parse_enum(UrbanMode))]
 
 
 class Accommodation(KairosModel):
-    """Hospedagem que serve como Ponto de Partida/Retorno dos Roteiros de um Dia de Viagem."""
-
     id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     location: Coordinates
@@ -332,8 +318,6 @@ class Accommodation(KairosModel):
 
 
 class POI(KairosModel):
-    """Ponto de Interesse com Janela de Funcionamento, permanência e Pontuação de Utilidade."""
-
     id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     location: Coordinates = Field(alias="coordinates")
@@ -362,8 +346,6 @@ class POI(KairosModel):
 
 
 class MealSlot(KairosModel):
-    """Slot de Refeição do Roteiro com janela, estabelecimentos recomendados e custo estimado."""
-
     id: str
     name: str
     window: TimeWindow
@@ -373,8 +355,6 @@ class MealSlot(KairosModel):
 
 
 class ItineraryStop(KairosModel):
-    """Ponto de Interesse de um Roteiro com chegada, partida e Deslocamento."""
-
     poi: POI
     arrival_time: IsoTime
     departure_time: IsoTime
@@ -407,8 +387,6 @@ class RouteStop(KairosModel):
 
 
 class Itinerary(KairosModel):
-    """Roteiro ordenado de Pontos de Interesse com Pontuação de Utilidade e duração totais."""
-
     stops: list[ItineraryStop | RouteStop] = Field(default_factory=list)
     total_utility: float = 0.0
     total_duration_minutes: int = 0
@@ -422,8 +400,6 @@ class Itinerary(KairosModel):
 
 
 class TripDay(KairosModel):
-    """Dia de Viagem com Hospedagem, Janela de Disponibilidade, Slots de Refeição e Roteiro."""
-
     date: IsoDate
     base_accommodation: Accommodation
     custom_accommodation: Optional[Accommodation] = None
@@ -438,30 +414,24 @@ class TripDay(KairosModel):
 
     @property
     def effective_accommodation(self) -> Accommodation:
-        """Obter a Hospedagem personalizada do dia ou, na ausência dela, a Hospedagem base."""
         return self.custom_accommodation or self.base_accommodation
 
     @property
     def departure_accommodation(self) -> Accommodation:
-        """Obter a Hospedagem de partida, considerando o dia anterior em uma troca de Hospedagem."""
         return self.previous_day_accommodation or self.effective_accommodation
 
     @property
     def return_accommodation(self) -> Accommodation:
-        """Obter a Hospedagem de retorno do Roteiro ao final do Dia de Viagem."""
         return self.effective_accommodation
 
     @property
     def is_transition_day(self) -> bool:
-        """Informar se o Dia de Viagem troca de Hospedagem em relação ao dia anterior."""
         if self.previous_day_accommodation is None:
             return False
         return self.previous_day_accommodation.id != self.effective_accommodation.id
 
 
 class TripStage(KairosModel):
-    """Etapa de Viagem delimitada por cidade e período, composta por Dias de Viagem."""
-
     id: str = Field(min_length=1)
     city_name: str = Field(min_length=1)
     start_date: IsoDate
@@ -478,7 +448,6 @@ class TripStage(KairosModel):
         end_date: date,
         base_accommodation: Accommodation,
     ) -> TripStage:
-        """Criar uma Etapa de Viagem com os Dias de Viagem gerados entre as datas informadas."""
         stage = cls(
             id=id,
             city_name=city_name,
@@ -511,10 +480,6 @@ class TripStage(KairosModel):
     def override_accommodation(
         self, day_index: int, accommodation: Optional[Accommodation]
     ) -> None:
-        """Substituir a Hospedagem do Dia de Viagem indicado e religar as partidas.
-
-        Índices fora do intervalo de dias são ignorados.
-        """
         if 0 <= day_index < len(self.days):
             self.days[day_index].custom_accommodation = accommodation
             self._relink_accommodations()
@@ -534,8 +499,6 @@ class TripStage(KairosModel):
 
 
 class InterCityConnection(KairosModel):
-    """Conexão Interurbana entre Etapas de Viagem com Modal de Transporte e data de partida."""
-
     _legacy_input_aliases: ClassVar[frozenset[str]] = frozenset({"mode"})
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), min_length=1)
@@ -633,22 +596,16 @@ class InterCityConnection(KairosModel):
 
 
 class PreferencesProfile(KairosModel):
-    """Perfil de Preferência com intensidades de 0 a 10 por categoria temática."""
-
     intensities: dict[str, float] = Field(default_factory=dict)
 
     def get_intensity(self, category: str) -> float:
-        """Obter a intensidade configurada para a categoria, ou zero quando ausente."""
         return self.intensities.get(category, 0.0)
 
     def set_intensity(self, category: str, value: float) -> None:
-        """Definir a intensidade da categoria, limitando o valor ao intervalo de 0 a 10."""
         self.intensities[category] = max(0.0, min(10.0, float(value)))
 
 
 class CurationList(KairosModel):
-    """Lista de Curadoria temática com Pontos de Interesse e indicação de atividade."""
-
     id: str
     title: str
     description: Optional[str] = None
@@ -657,8 +614,6 @@ class CurationList(KairosModel):
 
 
 class Trip(KairosModel):
-    """Viagem composta por Etapas de Viagem, Conexões Interurbanas e Perfil de Preferência."""
-
     id: str = Field(min_length=1)
     title: str = Field(min_length=1)
     travelers: int = Field(default=1, ge=1)

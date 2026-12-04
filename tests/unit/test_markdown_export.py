@@ -85,7 +85,6 @@ def test_markdown_uses_effective_itinerary_stop_duration() -> None:
 
 @pytest.mark.requirement("RF02", "RF08")
 def test_markdown_export_service_structure() -> None:
-    """Verifica a estrutura completa do Markdown exportado de uma Viagem."""
     hotel_sp = Accommodation(
         id="h-sp",
         name="Hotel Fasano SP",
@@ -195,7 +194,6 @@ def test_markdown_export_service_structure() -> None:
 
 @pytest.mark.requirement("RF02", "RF08")
 def test_markdown_export_relinks_deserialized_trip_accommodations() -> None:
-    """Verifica que a exportação reconhece dias de troca após desserialização."""
     import json
 
     base_hotel = Accommodation(
