@@ -18,6 +18,7 @@ from src.core.services.dining_and_budget import DiningService
 
 @pytest.mark.requirement("RF03")
 def test_dining_service_proximity_recommendations() -> None:
+    """Garante prioridade para restaurante próximo e bem avaliado nas recomendações."""
     # Reference POI (e.g. visited at morning)
     masp_location = Coordinates(latitude=-23.5615, longitude=-46.6559)
 

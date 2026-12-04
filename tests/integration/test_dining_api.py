@@ -8,6 +8,7 @@ client = TestClient(app)
 
 @pytest.mark.requirement("RF03")
 def test_dining_recommend_endpoint() -> None:
+    """Valida ordenação por proximidade e avaliação no endpoint /api/dining/recommend."""
     payload = {
         "reference_location": {"latitude": -23.5615, "longitude": -46.6559},
         "candidates": [
