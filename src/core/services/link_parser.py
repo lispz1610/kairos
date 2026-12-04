@@ -31,7 +31,6 @@ class LinkParserService:
     def extract_places_from_text(
         self, text: str, city_name: Optional[str] = None
     ) -> List[POI]:
-        """Extrair até oito Pontos de Interesse citados no texto, deduplicados por identificador."""
         candidates: List[POI] = []
         found_ids: set[str] = set()
 

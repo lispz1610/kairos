@@ -6,7 +6,6 @@ from src.core.services.preferences import PreferencesService
 
 @pytest.mark.requirement("RF04")
 def test_preference_intensity_modulates_utility() -> None:
-    """Verifica que a intensidade do Perfil de Preferência modula a Pontuação de Utilidade."""
     service = PreferencesService()
     profile = PreferencesProfile(
         intensities={"Museum Lover": 10.0, "Nature Lover": 0.0}
@@ -39,7 +38,6 @@ def test_preference_intensity_modulates_utility() -> None:
 
 @pytest.mark.requirement("RF04")
 def test_all_six_preference_categories_modulate_utility() -> None:
-    """Verifica que as seis categorias de preferência modulam a Pontuação de Utilidade."""
     service = PreferencesService()
     profile = PreferencesProfile(
         intensities={

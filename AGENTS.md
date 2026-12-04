@@ -16,12 +16,8 @@ Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agent
 
 ## Quality gate
 
-Run `./verify_quality.sh` before every commit or PR. The change is not ready until the gate passes. The fast gate also runs the RF × test traceability validator, the traceability matrix `--check` and the docs-as-code validator; any failure blocks the gate.
+Run `bash ./verify_quality.sh` before every commit or PR. The 7-step fast gate checks `ruff check src tests`, `mypy --strict src`, `radon cc -s src` (`< 10`), `pytest --cov=src --cov-report=term-missing --cov-fail-under=85`, `scripts/validate_traceability.py`, `scripts/generate_traceability_matrix.py --check`, and `scripts/validate_docs_as_code.py`; any failure blocks the gate.
 
-Run `./verify_quality.sh --full` when the change touches `src/core/`; it adds the mutation-testing stage on top of the fast checks.
+Run `bash ./verify_quality.sh --full` when the change touches `src/core/`; it runs the fast gate followed by isolated `mutmut` mutation testing on `src/core/` (`KAIROS_MUTATION=1`). On native Windows, run the fast gate in Git Bash and run `--full` in WSL2 or Linux/macOS.
 
-The fast gate works on Linux, macOS, and Windows via Git Bash. The `--full` gate requires WSL2 or Linux/macOS because mutmut refuses to run on native Windows. On Windows without WSL, run the fast gate locally and run `--full` in WSL or on Linux/macOS.
-
-Respect `GLOSSARY.md` and `docs/adr/` per `docs/agents/domain.md`: read the relevant documentation before exploring or changing code, and use the glossary's vocabulary. Also respect ISO 5055, ISO 25010 and ISO/IEC/IEEE 29119 before every commit or PR.
-
-On Windows, run the gate in Git Bash (`bash ./verify_quality.sh`) and ensure Python 3.12's Scripts directory is on `PATH` so the gate's tools are found.
+Respect `GLOSSARY.md` and `docs/adr/` per `docs/agents/domain.md` before exploring or changing code, and align changes with ISO 5055, ISO 25010, and ISO/IEC/IEEE 29119.

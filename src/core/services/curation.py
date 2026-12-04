@@ -10,10 +10,7 @@ class CurationService:
     """Gerencia listas de curadoria pública e listas personalizadas do usuário."""
 
     def __init__(self, places_port: PlacesPort) -> None:
-        """Inicializa o serviço exigindo uma implementação explícita de PlacesPort.
-
-        Levanta ValueError caso places_port seja None.
-        """
+        """Inicializa o serviço exigindo PlacesPort explícito (levanta ValueError se None)."""
         if places_port is None:
             raise ValueError("places_port é obrigatório.")
         self.places_port = places_port

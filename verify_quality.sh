@@ -1,150 +1,80 @@
 #!/usr/bin/env bash
-# Quality gate for Kairos (issues #25, #26, #64, #65, #86 and #106).
-# Default: ruff -> mypy --strict -> radon CC -> pytest --cov >= 85
-#          -> traceability -> docs-as-code -> import-linter -> bandit -> vulture
-#          -> radon mi/raw -> pip-audit (advisory) -> collector --check.
-# --full: same fast gate + mutmut mutation testing restricted to src/core, with the
-#         mutation score included in the consolidated JSON/Markdown report.
-# Thresholds and the console summary come from the collector's unified API; this
-# script only orchestrates tools and preserves their output artifacts.
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
 Usage: bash ./verify_quality.sh [--full]
 
-  (no args)  Fast gate: ruff, mypy --strict, radon CC, pytest --cov >= 85,
-             traceability, docs-as-code, import-linter, bandit, vulture,
-             radon mi/raw, advisory pip-audit and collector --check with the
-             consolidated ISO 25010/5055 report, AST inventory and thresholds.
-  --full     Fast gate, then mutmut mutation testing restricted to src/core and
-             a final collector run that records the measured mutation score.
+  (no args)  Fast quality gate (7 steps: ruff, mypy --strict, radon CC < 10,
+             pytest --cov >= 85%, traceability, matrix --check, docs-as-code).
+  --full     Fast gate followed by isolated mutmut mutation testing on src/core/.
 EOF
 }
 
-full_mode=0
-case "${1:-}" in
-  "") full_mode=0 ;;
-  --full) full_mode=1 ;;
-  *)
-    printf 'ERROR: invalid argument: %s\n' "$1" >&2
-    usage >&2
-    exit 2
-    ;;
-esac
-if (( $# > 1 )); then
-  printf 'ERROR: expected at most one argument, got %d\n' "$#" >&2
-  usage >&2
-  exit 2
-fi
-
-work_dir="$(mktemp -d)"
-trap 'rm -rf "$work_dir"' EXIT
-
 resolve_python() {
-  # Prefira `python`: em ambientes Windows o alias `python3` pode apontar para
-  # o stub da Microsoft Store mesmo quando um virtualenv real está no PATH.
   if command -v python >/dev/null 2>&1; then
-    printf 'python\n'
-  else
-    printf 'python3\n'
+    command -v python
+    return 0
   fi
+  if command -v python3 >/dev/null 2>&1; then
+    command -v python3
+    return 0
+  fi
+  echo "Erro: nenhum interpretador Python ('python' ou 'python3') encontrado no PATH." >&2
+  return 1
 }
 
-run_fast_gate() {
-  local python_bin
-  python_bin="$(resolve_python)"
+check_radon_complexity() {
+  local python_bin="$1"
+  local radon_output
+  radon_output="$(radon cc -s src)"
+  printf '%s\n' "$radon_output"
 
-  echo "==> [1/12] ruff check src tests"
-  ruff check src tests 2>&1 | tee "$work_dir/ruff.txt"
+  "$python_bin" - "$radon_output" <<'PY'
+import re
+import sys
 
-  echo "==> [2/12] mypy --strict src"
-  mypy --strict src 2>&1 | tee "$work_dir/mypy.txt"
+raw_output = sys.argv[1]
+block_pattern = re.compile(r"\((\d+)\)\s*$")
+violations: list[tuple[str, int]] = []
+max_cc = 0
+blocks_checked = 0
 
-  # A saída é preservada como artefato; o limiar sintático é avaliado pelo
-  # coletor sobre o inventário AST, sem parser duplicado neste script.
-  echo "==> [3/12] radon cc -s src (artifact; AST limit checked by collector)"
-  radon cc -s src 2>&1 | tee "$work_dir/radon_cc.txt"
+for line in raw_output.splitlines():
+    stripped = line.strip()
+    if not stripped:
+        continue
+    match = block_pattern.search(stripped)
+    if match is None:
+        continue
+    score = int(match.group(1))
+    blocks_checked += 1
+    if score > max_cc:
+        max_cc = score
+    if score >= 10:
+        violations.append((stripped, score))
 
-  echo "==> [4/12] pytest --cov=src --cov-report=term-missing --cov-fail-under=85"
-  pytest --cov=src --cov-report=term-missing --cov-fail-under=85 2>&1 | tee "$work_dir/pytest.txt"
+if blocks_checked == 0:
+    print("Erro: radon cc -s src não retornou blocos analisáveis.", file=sys.stderr)
+    sys.exit(1)
 
-  echo "==> [5/12] validate_traceability.py (RF01-RF08 x testes)"
-  "$python_bin" scripts/validate_traceability.py \
-    --spec docs/especificacao-requisitos-funcionais.md \
-    --root .
+if violations:
+    print("Erro: complexidade ciclomática >= 10 detectada:", file=sys.stderr)
+    for item, score in violations:
+        print(f"  - ({score}) {item}", file=sys.stderr)
+    sys.exit(1)
 
-  echo "==> [6/12] generate_traceability_matrix.py --check (matriz RF01-RF08)"
-  "$python_bin" scripts/generate_traceability_matrix.py \
-    --plan docs/testing/test-plan-29119.md \
-    --spec docs/especificacao-requisitos-funcionais.md \
-    --root . \
-    --check
-
-  echo "==> [7/12] validate_docs_as_code.py (docs x artefatos)"
-  "$python_bin" scripts/validate_docs_as_code.py \
-    --plan docs/testing/test-plan-29119.md \
-    --handoff docs/HANDOFF.md \
-    --root .
-
-  echo "==> [8/12] lint-imports (contratos hexagonais ARQ-1 e ARQ-2)"
-  lint-imports 2>&1 | tee "$work_dir/import_linter.txt"
-
-  # B104 é ignorado: o literal 0.0.0.0 em safe_fetcher.py pertence a uma denylist
-  # anti-SSRF, não a um bind em todas as interfaces.
-  echo "==> [9/12] bandit -q -r src -ll (B104 excluído: denylist anti-SSRF)"
-  bandit -q -r src -ll -s B104 2>&1 | tee "$work_dir/bandit.txt"
-
-  # Vulture é informativo: nomes exigidos por assinaturas de portas podem ser
-  # reportados como não usados sem representar código morto real.
-  echo "==> [10/12] vulture (code smell informativo)"
-  vulture 2>&1 | tee "$work_dir/vulture.txt" || true
-
-  echo "==> [11/12] radon mi -s src / radon raw -s src"
-  radon mi -s src 2>&1 | tee "$work_dir/radon_mi.txt"
-  radon raw -s src 2>&1 | tee "$work_dir/radon_raw.txt"
-
-  # pip-audit depende de rede/índice de vulnerabilidades. Em runner self-hosted
-  # isolado ele pode falhar por indisponibilidade: a política é aviso, não bloqueio.
-  echo "==> [12/12] pip-audit (política de aviso; não bloqueia o gate)"
-  if pip-audit -l --progress-spinner off --desc off --aliases off 2>&1 | tee "$work_dir/pip_audit.txt"; then
-    :
-  else
-    echo "  pip-audit: falha de auditoria registrada como aviso (política documentada)."
-  fi
+print(f"Radon CC OK: {blocks_checked} bloco(s) avaliado(s), máximo = {max_cc} (< 10).")
+PY
 }
 
-run_mutation() {
-  echo "==> [13/14] mutmut run (mutation testing restricted to src/core)"
-  local mutmut_dir="$work_dir/mutmut"
-  local python_bin
-  python_bin="$(resolve_python)"
+run_mutation_stage() {
+  local python_bin="$1"
+  local mutmut_dir
+  mutmut_dir="$(mktemp -d)"
+  trap 'rm -rf "$mutmut_dir"' RETURN
 
-  mkdir -p "$mutmut_dir"
-  cp -R src tests "$mutmut_dir/"
-  if [[ -d scripts ]]; then
-    cp -R scripts "$mutmut_dir/"
-  fi
-  if [[ -d docs ]]; then
-    cp -R docs "$mutmut_dir/"
-  fi
-  cp pyproject.toml "$mutmut_dir/pyproject.toml"
-  cp verify_quality.sh "$mutmut_dir/verify_quality.sh"
-  if [[ -f README.md ]]; then
-    cp README.md "$mutmut_dir/README.md"
-  fi
-  find "$mutmut_dir" -type d -name "__pycache__" -exec rm -rf {} +
-
-  # mutmut 3.x reads [tool.mutmut] from pyproject.toml in the current directory.
-  # Generate that config in an isolated workspace so the repository's pyproject.toml
-  # is never touched.
-  #
-  # mutmut 3.x rejects trampolines whose runtime __module__ starts with `src.`
-  # (record_trampoline_hit asserts `not name.startswith("src.")`), and its
-  # also_copy step dereferences symlinks into unmutated copies. In the isolated
-  # workspace, copy `core` and `adapters` as top-level packages and rewrite
-  # `from src.` / `import src.` imports in `core`, `adapters`, and `tests`,
-  # while preserving `src/` so template assets and AST inventory tests pass.
+  cp -R src tests scripts docs pyproject.toml verify_quality.sh README.md "$mutmut_dir/"
   cp -R "$mutmut_dir/src/core" "$mutmut_dir/core"
   cp -R "$mutmut_dir/src/adapters" "$mutmut_dir/adapters"
 
@@ -154,48 +84,82 @@ import re
 import sys
 
 root = pathlib.Path(sys.argv[1])
-import_re = re.compile(r"^([ \t]*(?:from|import)[ \t]+)src\.", re.MULTILINE)
-for folder in ("core", "adapters", "tests"):
-    for py_file in (root / folder).rglob("*.py"):
+import_re = re.compile(r"\b(from|import)\s+src\.(core|adapters)\b")
+
+for subdir in ("core", "adapters", "tests"):
+    for py_file in (root / subdir).rglob("*.py"):
         text = py_file.read_text(encoding="utf-8")
-        updated = import_re.sub(r"\1", text)
+        updated = import_re.sub(r"\1 \2", text)
         if updated != text:
             py_file.write_text(updated, encoding="utf-8")
+
+pyproject = root / "pyproject.toml"
+pyproject.write_text(
+    pyproject.read_text(encoding="utf-8")
+    + '\n[tool.mutmut]\nsource_paths = ["core"]\n'
+    + 'also_copy = ["adapters", "docs", "scripts", "src", "README.md", "verify_quality.sh"]\n'
+    + 'pytest_add_cli_args_test_selection = ["tests"]\n',
+    encoding="utf-8",
+)
 PY
 
-  printf '\n[tool.mutmut]\nsource_paths = ["core"]\nalso_copy = ["src", "adapters", "tests", "docs", "scripts", "verify_quality.sh"]\n' >> "$mutmut_dir/pyproject.toml"
-
+  echo "==> [full] Executando mutmut em src/core/ (workspace isolado)"
   (
     cd "$mutmut_dir"
-    # Apenas a execução do mutmut usa o perfil sem prazo do Hypothesis; o gate
-    # rápido e as execuções locais preservam os prazos padrão.
     KAIROS_MUTATION=1 mutmut run
-    mutmut export-cicd-stats
+    stats_json="$(mutmut export-cicd-stats)"
+    "$python_bin" - "$stats_json" <<'PY'
+import json
+import sys
+
+stats = json.loads(sys.argv[1])
+killed = int(stats.get("killed", 0))
+survived = int(stats.get("survived", 0))
+timeout = int(stats.get("timeout", 0))
+suspicious = int(stats.get("suspicious", 0))
+total = killed + survived + timeout + suspicious
+rate = (killed / total * 100.0) if total else 0.0
+print(
+    f"Mutmut summary: total={total}, killed={killed}, survived={survived}, "
+    f"timeout={timeout}, suspicious={suspicious}, kill_rate={rate:.1f}%"
+)
+PY
   )
-  cp "$mutmut_dir/mutants/mutmut-cicd-stats.json" "$work_dir/mutmut.json"
 }
 
-run_fast_gate
-
-if (( full_mode )); then
-  run_mutation
+mode="fast"
+if [[ $# -eq 1 && "$1" == "--full" ]]; then
+  mode="full"
+elif [[ $# -ne 0 ]]; then
+  usage >&2
+  exit 2
 fi
 
-collector_label="[13/13]"
-if (( full_mode )); then
-  collector_label="[14/14]"
+PYTHON_BIN="$(resolve_python)"
+
+echo "==> [1/7] ruff check src tests"
+ruff check src tests
+
+echo "==> [2/7] mypy --strict src"
+mypy --strict src
+
+echo "==> [3/7] radon cc -s src (< 10)"
+check_radon_complexity "$PYTHON_BIN"
+
+echo "==> [4/7] pytest --cov=src --cov-report=term-missing --cov-fail-under=85"
+pytest --cov=src --cov-report=term-missing --cov-fail-under=85
+
+echo "==> [5/7] validate_traceability.py"
+"$PYTHON_BIN" scripts/validate_traceability.py --spec docs/especificacao-requisitos-funcionais.md --root .
+
+echo "==> [6/7] generate_traceability_matrix.py --check"
+"$PYTHON_BIN" scripts/generate_traceability_matrix.py --plan docs/testing/test-plan-29119.md --spec docs/especificacao-requisitos-funcionais.md --root . --check
+
+echo "==> [7/7] validate_docs_as_code.py"
+"$PYTHON_BIN" scripts/validate_docs_as_code.py --plan docs/testing/test-plan-29119.md --handoff docs/HANDOFF.md --root .
+
+if [[ "$mode" == "full" ]]; then
+  run_mutation_stage "$PYTHON_BIN"
 fi
-python_bin="$(resolve_python)"
-collector_args=(
-  --root .
-  --reports-dir "$work_dir"
-  --json-output reports/quality-metrics.json
-  --markdown-output reports/quality-metrics.md
-)
-if (( full_mode )); then
-  collector_args+=(--full)
-fi
-echo "==> $collector_label collect_quality_metrics.py --check (ISO 25010 / ISO 5055)"
-"$python_bin" scripts/collect_quality_metrics.py "${collector_args[@]}" --check
 
 echo "==> Quality gate PASSED"

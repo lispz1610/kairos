@@ -73,7 +73,7 @@ def estimate_transit_minutes(
 
 
 def minutes_to_time(minutes_since_midnight: int) -> time:
-    """Calcular o objeto time correspondente aos minutos decorridos desde a meia-noite."""
+    """Converte minutos decorridos a partir da meia-noite em um objeto time."""
     normalized = minutes_since_midnight % (24 * 60)
     hours = normalized // 60
     minutes = normalized % 60
@@ -81,7 +81,7 @@ def minutes_to_time(minutes_since_midnight: int) -> time:
 
 
 def time_to_minutes(t: time) -> int:
-    """Calcular os minutos decorridos desde a meia-noite a partir de um objeto time."""
+    """Converte um objeto time na quantidade de minutos decorridos desde a meia-noite."""
     return t.hour * 60 + t.minute
 
 
