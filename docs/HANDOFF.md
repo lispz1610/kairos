@@ -58,10 +58,11 @@ Os limiares e regras abaixo são invariantes do projeto; as medições brutas co
   - *Manutenibilidade & Testabilidade*: contratos hexagonais `ARQ-1` e `ARQ-2` mantidos pelo `import-linter` (`0` violações), `ruff` com `0` violações (`C901`, `PLR0911`, `PLR0912`, `PLR0913`) e `vulture` informativo.
   - *Segurança*: proteção anti-SSRF com fixação de IP em `SafeHttpFetcher` (`PinnedIPTransport`/`PinnedIPBackend`), `bandit -q -r src -ll -s B104` com `0` achados e `pip-audit` com política documentada de aviso em *runner* `self-hosted` com conectividade restrita.
 - **ISO/IEC/IEEE 29119 (Testes de Software)**:
+  - Estruturação do plano de testes e especificação formal de casos de teste no relatório técnico.
   - Estratégia, critérios de entrada/saída, técnicas formais, resumo de casos e matriz de rastreabilidade (`RF01`–`RF08` automatizada e `RF09`–`RF14` em §7.1) sincronizados em [docs/testing/test-plan-29119.md](./testing/test-plan-29119.md).
 - **ISO/IEC 5055 (Qualidade Estrutural de Código)**:
-  - Complexidade ciclomática (`radon cc -s src`) e sintática (AST em `scripts/quality_cli_common.py`) com teto bloqueante **`< 10`** (`0` funções em `10+`), complementadas por `radon mi`, `radon raw`, inventário AST e cobertura de docstrings coletados automaticamente em `reports/quality-metrics.md`.
-  - Coleta centralizada em [`scripts/collect_quality_metrics.py`](../scripts/collect_quality_metrics.py) sobre [`scripts/quality_cli_common.py`](../scripts/quality_cli_common.py), produzindo `reports/quality-metrics.json` e `reports/quality-metrics.md`. O gate [`verify_quality.sh`](../verify_quality.sh) executa 13 etapas no modo rápido (registrando mutação como `"not run"` / `"não executado"`) ou 14 etapas em `--full` (com `mutmut` restrito a `src/core/`) e valida limiares via `--check`, sem *parsers* duplicados em shell.
+  - Complexidade ciclomática (`radon cc -s src`) com teto bloqueante **`< 10`** (`0` funções em `10+`), complementada por `radon mi` e `radon raw` coletados automaticamente em `reports/quality-metrics.md`.
+  - Coleta centralizada em [`scripts/collect_quality_metrics.py`](../scripts/collect_quality_metrics.py), produzindo `reports/quality-metrics.json` e `reports/quality-metrics.md`. O gate [`verify_quality.sh`](../verify_quality.sh) executa 13 etapas no modo rápido (registrando mutação como `"not run"` / `"não executado"`) ou 14 etapas em `--full` (com `mutmut` restrito a `src/core/`).
 
 ---
 
@@ -84,8 +85,8 @@ kairos/
 │   ├── adr/                          # ADR 0001 a 0007
 │   └── testing/test-plan-29119.md    # Plano de Testes 29119 sincronizado e matriz RF01–RF14
 ├── scripts/
-│   ├── quality_cli_common.py         # utilitário compartilhado (UTF-8, seções ##, RFxx, AST, parsers e limiares)
-│   ├── collect_quality_metrics.py    # coletor ISO 25010 + ISO 5055 (--check)
+│   ├── quality_cli_common.py         # utilitário compartilhado (UTF-8, seções ##, caminhos e coleta RFxx)
+│   ├── collect_quality_metrics.py    # coletor ISO 25010 + ISO 5055
 │   ├── validate_traceability.py      # validador offline RF × testes
 │   ├── generate_traceability_matrix.py  # gerador/verificador (--check) da matriz RF01–RF08
 │   ├── validate_docs_as_code.py      # validador docs-as-code (Plano 29119 + HANDOFF × árvore)
@@ -104,7 +105,7 @@ kairos/
 │       └── web/                      # app.py, backup.py (validate_backup_payload), contingency.py e templates/index.html
 └── tests/
     ├── conftest.py                   # perfil kairos_sem_prazo ativo apenas com KAIROS_MUTATION=1
-    ├── unit/                         # 23 arquivos, 183 casos
+    ├── unit/                         # 22 arquivos, 169 casos
     ├── integration/                  # 10 arquivos Python (74 casos) + web_replan_behavior.cjs (3 casos node:test)
     ├── property/                     # 3 arquivos, 5 propriedades (hypothesis)
     ├── test_requirement_marker_spec.py  # 6 casos
