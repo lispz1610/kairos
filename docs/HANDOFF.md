@@ -42,7 +42,7 @@ Toda a concepção do domínio e da arquitetura foi refinada por *Grilling* e *D
 
 O [README.md](../README.md) detalha a correspondência direta entre os conteúdos teóricos de **DCC061** e o código consolidado (evitando duplicação neste handoff):
 
-- **Unidade 9 — Arquitetura de Software** ([seção no README](../README.md#arquitetura-em-camadas-mvc-web-e-arquitetura-hexagonal)): integração de **Arquitetura em Camadas** (`src/core/` vs. `src/adapters/`), **MVC Web** (`index.html`, `app.py`, `contingency.py`, `backup.py`) e **Arquitetura Hexagonal** sobre `PlacesPort` e `UrlFetcherPort` (`ARQ-1` e `ARQ-2` via `import-linter`).
+- **Unidade 9 — Arquitetura de Software** ([seção no README](../README.md#arquitetura-em-camadas-mvc-web-e-arquitetura-hexagonal)): integração de **Arquitetura em Camadas** (`src/core/` vs. `src/adapters/`), **MVC Web** (`index.html`, `app.py`, `contingency.py`, `backup.py`) e **Arquitetura Hexagonal** sobre `PlacesPort` e `UrlFetcherPort` (separação estrita entre adaptadores e núcleo puro).
 - **Unidade 10 — Padrões de Projeto GoF e Análise Anti-Overengineering** ([seção no README](../README.md#padrões-de-projeto-gof-e-análise-anti-overengineering)): aplicação pragmática de **Factory**, **Proxy / Cache-Aside**, **Adapter**, **Facade** e **Strategy**, além das evidências pós-`#103` (remoção das classes espelho de backup, `TransportMode` canônico, DI explícita, `0` `type: ignore` e complexidade `< 10`).
 - **Unidade 11 — Verificação & Validação, Pirâmide, FIRST, AAA e Normas ISO** ([seção no README](../README.md#verificação-validação-pirâmide-de-testes-e-normas-iso)): aplicação de **Verificação** vs. **Validação**, Pirâmide de Testes em cinco camadas, técnicas **Caixa-Branca** / **Caixa-Preta**, critérios **FIRST**, padrão **AAA** e mapeamento às normas **ISO/IEC 25010**, **ISO/IEC 5055** e **ISO/IEC/IEEE 29119**.
 
@@ -61,7 +61,7 @@ Os limiares e regras abaixo são invariantes do projeto, verificados a cada exec
   - Estruturação do plano de testes e especificação formal de casos de teste no relatório técnico.
   - Estratégia, critérios de entrada/saída, técnicas formais, resumo de casos e matriz de rastreabilidade (`RF01`–`RF08` automatizada e `RF09`–`RF14` em §7.1) sincronizados em [docs/testing/test-plan-29119.md](./testing/test-plan-29119.md).
 - **ISO/IEC 5055 (Qualidade Estrutural de Código)**:
-  - Cobertura de código `pytest-cov >= 85%`, complexidade ciclomática `< 10` por função (`radon cc -s src`), tipagem estática rigorosa (`mypy --strict`) e linting PEP 8 / PEP 257 (`ruff`). O gate [`verify_quality.sh`](../verify_quality.sh) executa o gate rápido ou `--full` (com `mutmut` restrito a `src/core/`).
+  - Cobertura de código `pytest-cov >= 85%`, complexidade ciclomática `< 10` por função (`radon cc -s src`), tipagem estática rigorosa (`mypy --strict src`) e linting PEP 8 (`ruff check src tests`). O gate [`verify_quality.sh`](../verify_quality.sh) executa 7 etapas no modo rápido e inclui teste de mutação com `mutmut` sobre `src/core/` em `--full`.
 
 ---
 
@@ -71,7 +71,7 @@ Os limiares e regras abaixo são invariantes do projeto, verificados a cada exec
 kairos/
 ├── .github/
 │   ├── documentation-freshness.json  # escopo alvo declarado para auditoria de frescor
-│   └── workflows/                    # quality.yml, ci.yml e documentation-freshness.yml
+│   └── workflows/                    # ci.yml e documentation-freshness.yml
 ├── AGENTS.md
 ├── GLOSSARY.md                       # 25 termos canônicos e sinônimos _Avoid_
 ├── README.md                         # guia didático DCC061 (Unidades 9, 10 e 11)
@@ -103,8 +103,8 @@ kairos/
 │       └── web/                      # app.py, backup.py (validate_backup_payload), contingency.py e templates/index.html
 └── tests/
     ├── conftest.py                   # perfil kairos_sem_prazo ativo apenas com KAIROS_MUTATION=1
-    ├── unit/                         # 20 arquivos
-    ├── integration/                  # 10 arquivos Python (74 casos) + web_replan_behavior.cjs (3 casos node:test)
+    ├── unit/                         # 20 arquivos, 166 casos
+    ├── integration/                  # 10 arquivos Python (75 casos) + web_replan_behavior.cjs (3 casos node:test)
     ├── property/                     # 3 arquivos, 5 propriedades (hypothesis)
     ├── test_requirement_marker_spec.py  # 6 casos
     └── test_ticket_34_spec.py        # 7 casos

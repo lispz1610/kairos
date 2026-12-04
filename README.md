@@ -8,7 +8,7 @@
 
 Desenvolvido para o Trabalho Prático da disciplina **DCC061 — Engenharia de Software** do Departamento de Ciência da Computação da **Universidade Federal de Juiz de Fora (UFJF)** (Prof. Fabrício Martins Mendonça), com foco aprofundado em **Testes de Software** e **Qualidade de Software**, este documento atua como guia didático integrando as **Unidades 9, 10 e 11** da disciplina diretamente aos artefatos verificáveis do repositório:
 
-- **Unidade 9 — Arquitetura de Software**: integração prática entre **Arquitetura em Camadas**, padrão **MVC Web** e **Arquitetura Hexagonal (Ports & Adapters)**, respaldada por contratos automatizados (`ARQ-1` e `ARQ-2`) e registros de decisão arquitetural (**ADRs 0001–0007**).
+- **Unidade 9 — Arquitetura de Software**: integração prática entre **Arquitetura em Camadas**, padrão **MVC Web** e **Arquitetura Hexagonal (Ports & Adapters)**, respaldada por separação estrita entre núcleo e adaptadores e registros de decisão arquitetural (**ADRs 0001–0007**).
 - **Unidade 10 — Padrões de Projeto e Manutenibilidade**: aplicação pragmática de Padrões de Projeto GoF com análise explícita de *trade-offs* contra *overengineering* e controle de complexidade.
 - **Unidade 11 — Verificação, Validação e Normas ISO**: articulação entre Pirâmide de Testes, princípios FIRST, padrão AAA (*Arrange–Act–Assert*) e métricas das normas `ISO/IEC 25010`, `ISO/IEC 5055` e `ISO/IEC/IEEE 29119`.
 
@@ -22,7 +22,7 @@ Desenvolvido para o Trabalho Prático da disciplina **DCC061 — Engenharia de S
   - [Visão Integrada em Diagramas](#visão-integrada-em-diagramas)
   - [Arquitetura em Camadas (Layered Architecture)](#arquitetura-em-camadas-layered-architecture)
   - [Padrão MVC Web (Model–View–Controller)](#padrão-mvc-web-modelviewcontroller)
-  - [Arquitetura Hexagonal e Contratos ARQ-1 e ARQ-2](#arquitetura-hexagonal-e-contratos-arq-1-e-arq-2)
+  - [Arquitetura Hexagonal e Isolamento de Camadas](#arquitetura-hexagonal-e-isolamento-de-camadas)
 - [Documentação e Decisões Arquiteturais (ADRs)](#documentação-e-decisões-arquiteturais-adrs)
 - [Padrões de Projeto GoF e Análise Anti-Overengineering](#padrões-de-projeto-gof-e-análise-anti-overengineering)
 - [Verificação & Validação, Pirâmide de Testes e Normas ISO](#verificação-validação-pirâmide-de-testes-e-normas-iso)
@@ -41,7 +41,7 @@ No contexto de **DCC061 (Unidades 9, 10 e 11)**, o Kairos demonstra como decisõ
 
 ### Execução Rápida e Verificação Local
 
-Os comandos abaixo reproduzem o ambiente de desenvolvimento e o pipeline de verificação definidos em [`pyproject.toml`](./pyproject.toml) e [`.github/workflows/quality.yml`](./.github/workflows/quality.yml):
+Os comandos abaixo reproduzem o ambiente de desenvolvimento e o pipeline de verificação definidos em [`pyproject.toml`](./pyproject.toml) e [`.github/workflows/ci.yml`](./.github/workflows/ci.yml):
 
 ```bash
 pip install -e ".[dev]"
@@ -96,10 +96,10 @@ O Kairos combina três visões arquiteturais complementares sobre o mesmo códig
 |  |             src/adapters/web/contingency.py (orchestrate_trip_replan)       |  |
 |  |             src/adapters/web/backup.py      (validate_backup_payload)       |  |
 |  +-----------------------------------+-----------------------------------------+  |
-|                                      | dependência unidirecional (ARQ-1)          |
+|                                      | dependência unidirecional                  |
 |                                      v                                            |
 |  +-----------------------------------------------------------------------------+  |
-|  |                 NÚCLEO DA APLICAÇÃO  (src/core/)  —  ARQ-2: sem I/O/web     |  |
+|  |                 NÚCLEO DA APLICAÇÃO  (src/core/)  —  sem I/O ou web         |  |
 |  |                                                                             |  |
 |  |  [Portas]   src/core/ports/places.py   -> PlacesPort(ABC)                   |  |
 |  |             src/core/ports/fetcher.py  -> UrlFetcherPort(ABC)               |  |
@@ -141,7 +141,7 @@ flowchart TB
         CTRL -->|"renderiza HTML (GET /)"| VIEW
     end
 
-    subgraph CORE["Núcleo Hexagonal — Model e Regras (src/core/) [ARQ-2: sem I/O/web]"]
+    subgraph CORE["Núcleo Hexagonal — Model e Regras (src/core/) [sem I/O/web]"]
         direction TB
         SVC["Serviços: Curation, Dining, LinkParser, MarkdownExport, Preferences, Replanning, Schedule"]
         SOLVER["Solver OPTW: OPTWSolver (src/core/solvers/optw.py)"]
@@ -162,7 +162,7 @@ flowchart TB
         CACHE --> OFFLINE
     end
 
-    CTRL -->|"ARQ-1: invoca serviços e solver"| SVC
+    CTRL -->|"invoca serviços e solver"| SVC
     CTRL -->|"compõe e injeta dependências"| FACTORY
     CTRL -->|"compõe e injeta dependências"| FETCHER
     CACHE -.->|"implementa PlacesPort"| PORTS
@@ -242,7 +242,7 @@ Na disciplina **DCC061 (Unidade 10 — Padrões de Projeto e Manutenibilidade)**
 | --- | --- | --- | --- | --- |
 | **Factory** | Criacional | [`create_places_adapter`](./src/adapters/places/__init__.py) e [`TripStage.create`](./src/core/domain/models.py) | Composição de Adaptadores e Domínio | Encapsular montagem de dependências externas e construção consistente de **Etapas de Viagem** |
 | **Proxy / Cache-Aside** | Estrutural | [`CachedPlacesAdapter`](./src/adapters/places/cached_adapter.py) (`PlacesPort`, SQLite `places_cache`) | Adaptador Secundário (`src/adapters/places/`) | Interceptar consultas a **Pontos de Interesse (POIs)** e **Listas de Curadoria** com persistência local e *fallback* ([ADR 0003](./docs/adr/0003-integracao-google-maps-com-cache.md)) |
-| **Adapter** | Estrutural | `PlacesPort`, `UrlFetcherPort`, `OfflineReplayPlacesAdapter`, `CachedPlacesAdapter`, `SafeHttpFetcher` (`PinnedIPTransport`/`PinnedIPBackend`), `app.py`, `backup.py`, `contingency.py` | Portas (`src/core/ports/`) e Adaptadores (`src/adapters/`) | Converter protocolos HTTP, SQLite, Google Places JSON e *fixtures* locais para o domínio puro (`ARQ-1`, `ARQ-2`) |
+| **Adapter** | Estrutural | `PlacesPort`, `UrlFetcherPort`, `OfflineReplayPlacesAdapter`, `CachedPlacesAdapter`, `SafeHttpFetcher` (`PinnedIPTransport`/`PinnedIPBackend`), `app.py`, `backup.py`, `contingency.py` | Portas (`src/core/ports/`) e Adaptadores (`src/adapters/`) | Converter protocolos HTTP, SQLite, Google Places JSON e *fixtures* locais para o domínio puro |
 | **Facade** | Estrutural | [`orchestrate_trip_replan`](./src/adapters/web/contingency.py), [`ReplanningService.replan`](./src/core/services/replanning.py), [`LinkParserService`](./src/core/services/link_parser.py), [`MarkdownExportService`](./src/core/services/markdown_export.py) | Adaptador Web e Serviços de Núcleo | Expor pontos de entrada coesos sobre fluxos multi-etapas sem inflar controladores HTTP |
 | **Strategy** | Comportamental | [`urban_mode_speed_kmh`](./src/core/solvers/optw.py) / `_URBAN_MODE_SPEED_KMH` + `transit_speed_kmh`, algoritmos `solve` vs `replan_remaining`, injeção de `PlacesPort`, `UrlFetcherPort` e `PreferencesService` | Solver OPTW, Portas e Serviços | Variar velocidade por **Modal Urbano**, algoritmo do **Roteiro** e provedores externos sem hierarquias redundantes |
 
@@ -268,11 +268,11 @@ flowchart LR
 
 - **Problema concreto**: Chamadas diretas às APIs da Google Maps Platform geram latência, consumo de cota, instabilidade em suítes de testes automatizados e falhas quando a aplicação roda em ambiente acadêmico sem credenciais ([ADR 0003](./docs/adr/0003-integracao-google-maps-com-cache.md) e [ADR 0005](./docs/adr/0005-modo-offline-replay-credenciais.md)). O núcleo precisa acessar **Pontos de Interesse (POIs)** e **Listas de Curadoria** sem qualquer dependência de SQLite ou HTTP.
 - **Aplicação no sistema consolidado**: [`CachedPlacesAdapter`](./src/adapters/places/cached_adapter.py) implementa a mesma interface [`PlacesPort`](./src/core/ports/places.py) que seu sujeito encapsulado (`fallback_adapter: PlacesPort`, por padrão `OfflineReplayPlacesAdapter`). Em `get_curated_lists` e `search_places`, consulta primeiro a tabela SQLite `places_cache` via `_read_cache`: em *cache hit*, reconstrói `CurationList` e `POI` via `model_validate`; em *cache miss*, `get_curated_lists` delega ao `fallback_adapter`, enquanto `search_places` executa `_fetch_places_on_miss` (tentando `_fetch_external_places` via `httpx.get` se `api_key` estiver configurada e recorrendo ao `fallback_adapter` offline caso contrário), gravando a resposta com `_write_cache` e oferecendo `clear_cache()`.
-- **Trade-off (*Design for Change vs. Complexidade*)**: Reunir **Proxy** estrutural (`PlacesPort`) e **Cache-Aside** sobre `sqlite3` nativo em um único módulo de 138 linhas evita infraestrutura externa (como Redis), ORM ou abstrações especulativas (`CacheBackendInterface`, `CacheKeyStrategy`). O parâmetro `cache_path` (incluindo `:memory:` e `tmp_path` em testes isolados) garante determinismo, mantém `sqlite3` confinado a `src/adapters/` (`ARQ-2`) e preserva complexidade ciclomática máxima `6` (`search_places`).
+- **Trade-off (*Design for Change vs. Complexidade*)**: Reunir **Proxy** estrutural (`PlacesPort`) e **Cache-Aside** sobre `sqlite3` nativo em um único módulo de 138 linhas evita infraestrutura externa (como Redis), ORM ou abstrações especulativas (`CacheBackendInterface`, `CacheKeyStrategy`). O parâmetro `cache_path` (incluindo `:memory:` e `tmp_path` em testes isolados) garante determinismo, mantém `sqlite3` confinado a `src/adapters/` e preserva complexidade ciclomática máxima `6` (`search_places`).
 
 ### 3. Adapter (Portas Hexagonais, HTTP Anti-SSRF e Camada Web)
 
-- **Problema concreto**: O núcleo em `src/core/` é proibido pelo contrato `ARQ-2` de importar `fastapi`, `httpx`, `httpcore`, `sqlite3` ou `socket`, e pelo contrato `ARQ-1` de importar `src/adapters/`. Logo, todos os formatos externos (requisições REST, JSON de backup, Google Places API, *fixtures* locais e clientes HTTP) precisam ser traduzidos na fronteira do hexágono.
+- **Problema concreto**: O núcleo em `src/core/` não deve importar `fastapi`, `httpx`, `httpcore`, `sqlite3`, `socket` nem módulos de `src/adapters/`. Logo, todos os formatos externos (requisições REST, JSON de backup, Google Places API, *fixtures* locais e clientes HTTP) precisam ser traduzidos na fronteira do hexágono.
 - **Aplicação no sistema consolidado**:
   - **Adaptadores Secundários (*Driven*)**: [`OfflineReplayPlacesAdapter`](./src/adapters/places/offline_adapter.py) adapta [`fixtures/catalog.json`](./src/adapters/places/fixtures/catalog.json) (catálogos de São Paulo e Lima carregados por `load_mock_catalog`) para `PlacesPort`; [`CachedPlacesAdapter`](./src/adapters/places/cached_adapter.py) adapta respostas JSON do Google Places (`_parse_google_places_response`) e registros SQLite para modelos de domínio; e [`SafeHttpFetcher`](./src/adapters/http/safe_fetcher.py), apoiado por `PinnedIPTransport(httpx.HTTPTransport)` e `PinnedIPBackend(httpcore.SyncBackend)`, adapta `httpx`/`httpcore`/`socket` para [`UrlFetcherPort`](./src/core/ports/fetcher.py), validando esquema/DNS, bloqueando faixas privadas e *loopback* (`FORBIDDEN_HOSTNAMES`, `UNSAFE_IP_CHECKS`), impedindo redirecionamentos, limitando o corpo a 1 MB e fixando o IP validado contra *DNS rebinding* (TOCTOU).
   - **Adaptadores Primários (*Driving*)**: [`src/adapters/web/app.py`](./src/adapters/web/app.py) converte endpoints FastAPI e DTOs Pydantic (`OptimizeRequest`, `ReplanRequest`, `ContingencyEventRequest`, `ImportLinkRequest`) e entrega `templates/index.html`; [`src/adapters/web/backup.py`](./src/adapters/web/backup.py) (`validate_backup_payload`) adapta falhas de schema (`collect_unknown_fields` e `ValidationError`) em HTTP 422; e [`src/adapters/web/contingency.py`](./src/adapters/web/contingency.py) usa `ContingencyEventInput(Protocol)` e `to_domain_event` para traduzir entradas HTTP nos quatro **Eventos de Contingência** (`DelayEvent`, `ClosureEvent`, `SkipStopEvent`, `DurationAdjustmentEvent`).
@@ -328,15 +328,15 @@ Na prática dos fluxos centrais do Kairos, essa distinção torna-se concreta:
 
 ### Pirâmide de Testes do Kairos
 
-A suíte automatizada conta com **`275` testes `pytest`** distribuídos em **`38` arquivos Python** sob [`tests/`](./tests/), complementados por **`3` verificações JavaScript** (`node:test` via `node:vm` em [`tests/integration/web_replan_behavior.cjs`](./tests/integration/web_replan_behavior.cjs)), pela etapa de **Mutação** (`mutmut` restrito a `src/core/` no modo `--full`) e pela **Validação Alfa** em **Modo Offline Replay**:
+A suíte automatizada conta com **`259` testes `pytest`** distribuídos em **`35` arquivos Python** sob [`tests/`](./tests/), complementados por **`3` verificações JavaScript** (`node:test` via `node:vm` em [`tests/integration/web_replan_behavior.cjs`](./tests/integration/web_replan_behavior.cjs)), pela etapa de **Mutação** (`mutmut` restrito a `src/core/` no modo `--full`) e pela **Validação Alfa** em **Modo Offline Replay**:
 
 ```mermaid
 flowchart TD
     ALPHA["Validação Alfa (Offline Replay — ADR 0005)<br/>Avaliação acadêmica ponta a ponta com catalog.json (São Paulo e Lima) sem credenciais"]
     MUT["Mutação (src/core/ via mutmut --full)<br/>Avalia a eficácia das asserções com KAIROS_MUTATION=1"]
     PROP["Sistema / Propriedade e Especificação (3 arquivos / 5 propriedades + 2 specs / 13 testes)<br/>tests/property/ (hypothesis) + tests/test_requirement_marker_spec.py + tests/test_ticket_34_spec.py"]
-    INT["Integração (10 arquivos Python / 74 testes pytest + 3 testes node:test)<br/>tests/integration/ (FastAPI TestClient + web_replan_behavior.cjs via node:vm)"]
-    UNIT["Unidade (tests/unit/)<br/>domínio, serviços, eventos, solver OPTW, contratos/CLI/glossário"]
+    INT["Integração (10 arquivos Python / 75 testes pytest + 3 testes node:test)<br/>tests/integration/ (FastAPI TestClient + web_replan_behavior.cjs via node:vm)"]
+    UNIT["Unidade (20 arquivos / 166 testes pytest)<br/>tests/unit/ (domínio, serviços, eventos, solver OPTW, contratos/CLI/glossário)"]
 
     ALPHA --> MUT
     MUT --> PROP
@@ -346,8 +346,8 @@ flowchart TD
 
 | Camada da Pirâmide | Localização e Volume | Escopo e Exemplos Concretos no Repositório |
 | --- | --- | --- |
-| **Unidade** | [`tests/unit/`](./tests/unit/) | Modelos e regras de domínio em [`tests/unit/test_domain_trip.py`](./tests/unit/test_domain_trip.py) (**Dia de Troca de Hospedagem**, **Modal Urbano** `walking`/`driving`), [`tests/unit/test_models.py`](./tests/unit/test_models.py) (`InterCityConnection`, **Margem de Embarque** `120`/`30` e `modal` canônico sobre `mode`), eventos (`test_events.py`), serviços (`test_curation_service.py`, `test_dining_and_budget.py`, `test_link_parser_service.py`, `test_markdown_export.py`, `test_preferences_service.py`, `test_replanning_service.py`, `test_schedule_service.py`), solver `OPTWSolver` (`test_optw_solver.py`, incluindo invariantes internos), perfil do Hypothesis (`test_hypothesis_profile.py`), aderência estrita da interface ao [`GLOSSARY.md`](./GLOSSARY.md) ([`tests/unit/test_index_html_vocabulary.py`](./tests/unit/test_index_html_vocabulary.py)) e validadores/CLIs de qualidade (`test_docs_as_code_validator.py`, `test_quality_cli_shared_imports.py`, `test_quality_gate_validators.py`, `test_traceability_matrix_generator.py`, `test_traceability_validator.py`). |
-| **Integração** | [`tests/integration/`](./tests/integration/) — **10 arquivos Python (`74` testes `pytest`) + `web_replan_behavior.cjs` (`3` testes `node:test`)** | Contratos HTTP ponta a ponta via FastAPI `TestClient` compondo controllers, serviços, `OPTWSolver` e adaptadores: `test_optimize_api.py`, `test_trip_replan_endpoint.py`, `test_schedule_api.py`, `test_trip_backup_api.py`, [`tests/integration/test_curation_api.py`](./tests/integration/test_curation_api.py), `test_dining_api.py`, `test_import_link_api.py`, `test_export_markdown_api.py` e `test_web_app.py` (contratos HTML/DTO). Em JavaScript, [`tests/integration/test_web_replan_behavior.py`](./tests/integration/test_web_replan_behavior.py) aciona `node --test` sobre [`tests/integration/web_replan_behavior.cjs`](./tests/integration/web_replan_behavior.cjs) (`node:vm`), validando o `TripDay` inicial, o envio de `reserved_meal_slots`/`reserved_future_stops` no **Replanejamento** e a preservação de horário local sob `TZ=America/Sao_Paulo`. |
+| **Unidade** | [`tests/unit/`](./tests/unit/) — **20 arquivos, 166 testes** | Modelos e regras de domínio em [`tests/unit/test_domain_trip.py`](./tests/unit/test_domain_trip.py) (**Dia de Troca de Hospedagem**, **Modal Urbano** `walking`/`driving`), [`tests/unit/test_models.py`](./tests/unit/test_models.py) (`InterCityConnection`, **Margem de Embarque** `120`/`30` e `modal` canônico sobre `mode`), eventos (`test_events.py`), serviços (`test_curation_service.py`, `test_dining_and_budget.py`, `test_link_parser_service.py`, `test_markdown_export.py`, `test_preferences_service.py`, `test_replanning_service.py`, `test_schedule_service.py`), solver `OPTWSolver` (`test_optw_solver.py`, incluindo invariantes internos), perfil do Hypothesis (`test_hypothesis_profile.py`), aderência estrita da interface ao [`GLOSSARY.md`](./GLOSSARY.md) ([`tests/unit/test_index_html_vocabulary.py`](./tests/unit/test_index_html_vocabulary.py)) e validadores/CLIs de qualidade (`test_docs_as_code_validator.py`, `test_quality_cli_shared_imports.py`, `test_quality_gate_validators.py`, `test_traceability_matrix_generator.py`, `test_traceability_validator.py`). |
+| **Integração** | [`tests/integration/`](./tests/integration/) — **10 arquivos Python (`75` testes `pytest`) + `web_replan_behavior.cjs` (`3` testes `node:test`)** | Contratos HTTP ponta a ponta via FastAPI `TestClient` compondo controllers, serviços, `OPTWSolver` e adaptadores: `test_optimize_api.py`, `test_trip_replan_endpoint.py`, `test_schedule_api.py`, `test_trip_backup_api.py`, [`tests/integration/test_curation_api.py`](./tests/integration/test_curation_api.py), `test_dining_api.py`, `test_import_link_api.py`, `test_export_markdown_api.py` e `test_web_app.py` (contratos HTML/DTO). Em JavaScript, [`tests/integration/test_web_replan_behavior.py`](./tests/integration/test_web_replan_behavior.py) aciona `node --test` sobre [`tests/integration/web_replan_behavior.cjs`](./tests/integration/web_replan_behavior.cjs) (`node:vm`), validando o `TripDay` inicial, o envio de `reserved_meal_slots`/`reserved_future_stops` no **Replanejamento** e a preservação de horário local sob `TZ=America/Sao_Paulo`. |
 | **Sistema / Propriedade e Especificação** | [`tests/property/`](./tests/property/) — **3 arquivos, 5 testes `hypothesis`** + **2 arquivos na raiz (`13` testes)** | [`tests/property/test_optw_properties.py`](./tests/property/test_optw_properties.py) (`2` propriedades: extensão temporal e visitas contidas na **Janela de Disponibilidade**; ausência formal de colisão com slots reservados), [`tests/property/test_preferences_properties.py`](./tests/property/test_preferences_properties.py) (`1` propriedade: monotonicidade da **Pontuação de Utilidade** no **Perfil de Preferência**) e [`tests/property/test_ripple_shift_properties.py`](./tests/property/test_ripple_shift_properties.py) (`2` propriedades: preservação de extensão relativa e sequência futura de **POIs** no **Deslocamento em Cascata**; idempotência de round-trip JSON da **Viagem** e do **Dia de Troca de Hospedagem**). Na raiz, `tests/test_requirement_marker_spec.py` (`6` testes do marcador `@pytest.mark.requirement`) e `tests/test_ticket_34_spec.py` (`7` testes de contrato documental de `InterCityConnection` e `ScheduleService`). |
 | **Mutação** | Alvo: `src/core/` (`bash ./verify_quality.sh --full`) | Executa `mutmut` sobre o núcleo hexagonal em workspace isolado com `KAIROS_MUTATION=1`, medindo a sensibilidade das asserções unitárias e de propriedade frente a mutantes injetados (sem meta mínima automática nesta entrega; no gate rápido registra `"not run"` / `"não executado"`). |
 | **Validação Alfa** | **Modo Offline Replay** ([ADR 0005](./docs/adr/0005-modo-offline-replay-credenciais.md)) | Sem `GOOGLE_MAPS_API_KEY`, `create_places_adapter()` acopla `OfflineReplayPlacesAdapter` ao catálogo determinístico [`src/adapters/places/fixtures/catalog.json`](./src/adapters/places/fixtures/catalog.json) (São Paulo e Lima), permitindo avaliação ponta a ponta da banca DCC061 sem dependências externas. |
@@ -369,7 +369,7 @@ flowchart TD
 
 Cada camada da suíte materializa os cinco critérios **FIRST** para manter feedback confiável em desenvolvimento local e CI:
 
-- **F — *Fast* (Rápido)**: os `275` testes `pytest` e `3` testes `node:test` executam integralmente em memória e SQLite efêmero, sem chamadas à Google Maps API ou navegador real; o estágio pesado de mutação (`mutmut`) fica segregado em `--full`.
+- **F — *Fast* (Rápido)**: os `259` testes `pytest` e `3` testes `node:test` executam integralmente em memória e SQLite efêmero, sem chamadas à Google Maps API ou navegador real; o estágio pesado de mutação (`mutmut`) fica segregado em `--full`.
 - **I — *Isolated / Independent* (Isolado / Independente)**:
   - Em [`tests/integration/test_curation_api.py`](./tests/integration/test_curation_api.py), a *fixture* `isolated_places_adapter(monkeypatch, tmp_path)` com `autouse=True` instancia um banco SQLite exclusivo por teste (`tmp_path / "places.db"`) e fecha `_conn` no *teardown*; a independência entre execuções e entre *threads* concorrentes é comprovada por `test_places_cache_is_independent_between_cases` e `test_concurrent_places_caches_remain_isolated` (`ThreadPoolExecutor(max_workers=2)` com `Barrier(2)`).
   - Os testes de CLI (`test_quality_gate_validators.py`, `test_docs_as_code_validator.py`, `test_traceability_matrix_generator.py`) operam sobre árvores sintéticas em `tmp_path` sem alterar o repositório.
